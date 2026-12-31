@@ -87,9 +87,9 @@ export function Faq() {
                 Apply for Whitelist
               </PixelButton>
               <ul className="faq-cta__list">
-                <li>Free to apply — Java &amp; Bedrock</li>
+                <li>Free to apply — Java Edition 1.20.1</li>
                 <li>Reviewed by real staff in ~48h</li>
-                <li>40+ vehicles, 10 jobs, 5 crews</li>
+                <li>40+ vehicles, 26 jobs, 5 crews</li>
               </ul>
             </aside>
           </Reveal>

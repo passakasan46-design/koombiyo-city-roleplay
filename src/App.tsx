@@ -19,39 +19,52 @@ import { Faq } from './sections/Faq';
 import { FinalCta } from './sections/FinalCta';
 import { Footer } from './sections/Footer';
 import { AdminPage } from './pages/AdminPage';
+import { StorePage } from './pages/StorePage';
+import { AuthProvider } from './lib/auth';
 
 const BASE_TITLE = 'Koombiyo City Roleplay — Live the Colombo Life';
 
-function isAdminHash() {
-  return window.location.hash.replace(/^#\/?/, '').toLowerCase() === 'admin';
+type Route = 'site' | 'admin' | 'store';
+
+function routeFromHash(): Route {
+  const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  if (h === 'admin') return 'admin';
+  if (h === 'store') return 'store';
+  return 'site';
 }
 
-function useAdminRoute(): boolean {
-  const [admin, setAdmin] = useState<boolean>(() => isAdminHash());
+function useRoute(): Route {
+  const [route, setRoute] = useState<Route>(() => routeFromHash());
 
   useEffect(() => {
-    const onHash = () => setAdmin(isAdminHash());
+    const onHash = () => setRoute(routeFromHash());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   useEffect(() => {
-    document.title = admin ? 'Staff Console — Koombiyo City Roleplay' : BASE_TITLE;
-    if (admin) {
-      window.scrollTo(0, 0);
+    document.title =
+      route === 'admin'
+        ? 'Staff Console — Koombiyo City Roleplay'
+        : route === 'store'
+          ? 'City Store — Koombiyo City Roleplay'
+          : BASE_TITLE;
+
+    if (route !== 'site') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       return;
     }
-    // Returning from the admin page: land on the requested anchor once the site remounts.
+    // Returning from a sub-page: land on the requested anchor once the site remounts.
     const id = window.location.hash.replace(/^#\/?/, '');
     if (id) {
       requestAnimationFrame(() => {
         const el = document.getElementById(id);
-        if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+        if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' });
       });
     }
-  }, [admin]);
+  }, [route]);
 
-  return admin;
+  return route;
 }
 
 function scrollToSection(id: string, offset = 70) {
@@ -62,22 +75,24 @@ function scrollToSection(id: string, offset = 70) {
 }
 
 export default function App() {
-  const admin = useAdminRoute();
+  const route = useRoute();
   const [prefill, setPrefill] = useState<Prefill | null>(null);
 
-  const goWhitelist = useCallback((p: { job?: string; gang?: string }) => {
+  const goWhitelist = useCallback((p: { jobId?: string; gang?: string }) => {
     setPrefill({ ...p, ts: Date.now() });
     requestAnimationFrame(() => scrollToSection('whitelist'));
   }, []);
 
   return (
-    <>
+    <AuthProvider>
       <Preloader />
-      <ScrollProgress />
+      {route === 'site' && <ScrollProgress />}
       <CustomCursor />
 
-      {admin ? (
+      {route === 'admin' ? (
         <AdminPage />
+      ) : route === 'store' ? (
+        <StorePage />
       ) : (
         <>
           <Navbar />
@@ -87,7 +102,7 @@ export default function App() {
             <ScrollCinematic />
             <Systems />
             <CityMap />
-            <Jobs onApplyJob={(job) => goWhitelist({ job })} />
+            <Jobs onApplyJob={(jobId) => goWhitelist({ jobId })} />
             <Garage />
             <Arsenal />
             <Gangs onApplyGang={(gang) => goWhitelist({ gang })} />
@@ -102,6 +117,6 @@ export default function App() {
       )}
 
       <Toaster />
-    </>
+    </AuthProvider>
   );
 }

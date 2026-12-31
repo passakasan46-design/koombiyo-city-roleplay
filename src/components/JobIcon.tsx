@@ -1,0 +1,65 @@
+import type { ComponentType } from 'react';
+import {
+  Anchor,
+  BadgeDollarSign,
+  Bus,
+  Car,
+  Coins,
+  Crosshair,
+  Fish,
+  Flame,
+  Gauge,
+  Hand,
+  HardHat,
+  HeartPulse,
+  KeyRound,
+  Newspaper,
+  Package,
+  PhoneCall,
+  Search,
+  Ship,
+  Shield,
+  ShieldCheck,
+  Siren,
+  Stamp,
+  Store,
+  Truck,
+  UtensilsCrossed,
+  Wrench,
+  type LucideProps,
+} from 'lucide-react';
+import type { JobIconName } from '../data/jobs';
+
+export const JOB_ICONS: Record<JobIconName, ComponentType<LucideProps>> = {
+  Car,
+  Bus,
+  Truck,
+  Package,
+  Wrench,
+  Fish,
+  UtensilsCrossed,
+  Store,
+  Newspaper,
+  ShieldCheck,
+  HardHat,
+  Anchor,
+  Shield,
+  Siren,
+  Search,
+  HeartPulse,
+  Flame,
+  PhoneCall,
+  Crosshair,
+  KeyRound,
+  BadgeDollarSign,
+  Gauge,
+  Ship,
+  Hand,
+  Stamp,
+  Coins,
+};
+
+export function JobIcon({ name, size = 20 }: { name: JobIconName; size?: number }) {
+  const Icon = JOB_ICONS[name] ?? Crosshair;
+  return <Icon size={size} aria-hidden="true" />;
+}

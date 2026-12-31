@@ -58,7 +58,7 @@ export function CopyIP({ compact = false }: { compact?: boolean }) {
         {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
       </button>
       <div className="ip-widget__meta">
-        <span>Bedrock Port <b>{SERVER.bedrockPort}</b></span>
+        <span>Java Edition only</span>
         <span className="ip-widget__sep" aria-hidden="true">/</span>
         <span>{SERVER.version}</span>
       </div>

@@ -1,36 +1,35 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  Briefcase,
   CheckCircle2,
   Clock3,
-  Coins,
   Copy,
   Edit3,
   FileText,
+  Loader2,
+  MapPin,
   Send,
-  Shield,
-  Skull,
+  ShieldCheck,
   Sparkles,
   XCircle,
 } from 'lucide-react';
 import {
-  ARCHETYPES,
   COUNTRIES,
   EXPERIENCE_LEVELS,
   GANGS,
   JOBS,
   MIC_OPTIONS,
   WHITELIST_RULES,
+  type JobCategory,
 } from '../data/content';
 import {
-  createApplication,
   clearDraft,
   EMPTY_FORM,
-  findApplication,
+  getJob,
   getMyRefs,
   HOURS_OPTIONS,
   isFormDirty,
   loadDraft,
+  questionsForJob,
   saveDraft,
   STATUS_LABELS,
   type AppForm,
@@ -38,14 +37,18 @@ import {
   type Application,
   type Draft,
 } from '../lib/applications';
+import { findApplication, myApplications, submitApplication } from '../lib/data';
+import { useAuth } from '../lib/auth';
 import { copyText, toast } from '../lib/toast';
+import { GoogleButton } from '../components/GoogleButton';
+import { JobIcon } from '../components/JobIcon';
 import { PixelButton } from '../components/PixelButton';
 import { PixelIcon } from '../components/PixelIcon';
 import { Reveal } from '../components/Reveal';
 import { SectionHead } from '../components/SectionHead';
 
 export interface Prefill {
-  job?: string;
+  jobId?: string;
   gang?: string;
   ts: number;
 }
@@ -53,16 +56,25 @@ export interface Prefill {
 const STEPS = [
   { title: 'Identity', sub: 'Who you are' },
   { title: 'Character', sub: 'Who you play' },
+  { title: 'Job Application', sub: 'Apply to a job' },
   { title: 'Playstyle', sub: 'How you RP' },
   { title: 'Review', sub: 'Send it' },
 ];
 
-const ARCHETYPE_ICONS: Record<string, ReactNode> = {
-  Civilian: <Briefcase size={20} aria-hidden="true" />,
-  Hustler: <Coins size={20} aria-hidden="true" />,
-  'Gang Member': <Skull size={20} aria-hidden="true" />,
-  'Law Enforcement': <Shield size={20} aria-hidden="true" />,
+const JOB_STEP = 2;
+const REVIEW_STEP = STEPS.length - 1;
+
+const CAT_CLASS: Record<JobCategory, string> = {
+  Legal: 'legal',
+  Emergency: 'emergency',
+  Illegal: 'illegal',
 };
+
+const JOB_GROUPS: { category: JobCategory; label: string }[] = [
+  { category: 'Legal', label: 'Legal Jobs' },
+  { category: 'Emergency', label: 'Emergency Jobs' },
+  { category: 'Illegal', label: 'Illegal Jobs' },
+];
 
 const STATUS_TONE: Record<AppStatus, string> = {
   pending: 'amber',
@@ -78,7 +90,7 @@ const STATUS_MESSAGE: Record<AppStatus, string> = {
   rejected: 'Not accepted this time. You can refine your answers and reapply next season.',
 };
 
-type FormErrors = Partial<Record<keyof AppForm, string>>;
+type FormErrors = Record<string, string>;
 
 function validateStep(s: number, f: AppForm): FormErrors {
   const e: FormErrors = {};
@@ -91,15 +103,25 @@ function validateStep(s: number, f: AppForm): FormErrors {
     if (!/^[A-Za-z0-9_]{3,16}$/.test(f.minecraft.trim())) e.minecraft = 'Minecraft usernames are 3–16 letters, numbers or underscores.';
   }
   if (s === 1) {
-    if (!f.archetype) e.archetype = 'Pick the path your character starts on.';
     if (f.characterName.trim().length < 2) e.characterName = 'Give your character a name.';
     if (!f.gang) e.gang = 'Choose a crew — or pick Independent.';
-    if (!f.dreamJob) e.dreamJob = 'Pick a dream job — or Not sure yet.';
     const len = f.backstory.trim().length;
     if (len < 80) e.backstory = `Tell us a bit more — ${len}/80 characters minimum.`;
     else if (len > 1000) e.backstory = 'Keep it under 1,000 characters.';
   }
-  if (s === 2) {
+  if (s === JOB_STEP) {
+    const job = getJob(f.jobId);
+    if (!job) {
+      e.jobId = 'Pick the job you are applying for.';
+    } else {
+      for (const q of questionsForJob(job)) {
+        const len = (f.jobAnswers[q.id] ?? '').trim().length;
+        if (len < q.min) e[`q:${q.id}`] = `Write at least ${q.min} characters — ${len}/${q.min} so far.`;
+        else if (len > q.max) e[`q:${q.id}`] = `Keep this answer under ${q.max} characters.`;
+      }
+    }
+  }
+  if (s === 3) {
     if (!f.experience) e.experience = 'Select your RP experience.';
     if (!f.hoursPerWeek) e.hoursPerWeek = 'How often will you play?';
     if (!f.hasMic) e.hasMic = 'Select your mic situation.';
@@ -148,6 +170,8 @@ function formatDate(ts: number) {
 }
 
 export function Whitelist({ prefill }: { prefill: Prefill | null }) {
+  const { cloud, ready: authReady, user, busy: authBusy, signIn } = useAuth();
+
   const [initialDraft] = useState<Draft | null>(() => loadDraft());
   const [form, setForm] = useState<AppForm>(() => initialDraft?.form ?? EMPTY_FORM);
   const [step, setStep] = useState<number>(() => initialDraft?.step ?? 0);
@@ -156,14 +180,21 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
   const [restored, setRestored] = useState<boolean>(() => !!initialDraft && isFormDirty(initialDraft.form));
   const [submitted, setSubmitted] = useState<Application | null>(null);
   const [prefillNote, setPrefillNote] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const [trackRef, setTrackRef] = useState('');
   const [trackResult, setTrackResult] = useState<Application | null>(null);
   const [trackError, setTrackError] = useState<string | null>(null);
+  const [tracking, setTracking] = useState(false);
   const [myRefs, setMyRefs] = useState<string[]>(() => getMyRefs());
+  const [cloudRefs, setCloudRefs] = useState<string[]>([]);
 
   const formTopRef = useRef<HTMLDivElement>(null);
   const trackerRef = useRef<HTMLDivElement>(null);
+  const signInRef = useRef<HTMLDivElement>(null);
+
+  const job = getJob(form.jobId);
+  const questions = useMemo(() => questionsForJob(job), [job]);
 
   // Draft autosave
   useEffect(() => {
@@ -175,30 +206,86 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
     return () => window.clearTimeout(t);
   }, [form, step]);
 
+  // Prefill the applicant name from their Google account
+  useEffect(() => {
+    if (!user) return;
+    setForm((f) => (f.fullName.trim() ? f : { ...f, fullName: user.name || f.fullName }));
+  }, [user]);
+
+  // Applications tied to the signed-in Google account
+  useEffect(() => {
+    if (!cloud || !user) {
+      setCloudRefs([]);
+      return;
+    }
+    let dead = false;
+    myApplications(user)
+      .then((list) => {
+        if (!dead) setCloudRefs(list.map((a) => a.id));
+      })
+      .catch(() => {
+        // tracker refs are a convenience — ignore lookup failures
+      });
+    return () => {
+      dead = true;
+    };
+  }, [cloud, user, submitted]);
+
   // Prefill from Jobs / Gangs sections
   useEffect(() => {
     if (!prefill) return;
+    const preJob = prefill.jobId ? getJob(prefill.jobId) : undefined;
+    if (!preJob && !prefill.gang) return;
     setForm((f) => ({
       ...f,
-      ...(prefill.job ? { dreamJob: prefill.job } : {}),
+      ...(preJob ? { jobId: preJob.id, jobAnswers: {} } : {}),
       ...(prefill.gang ? { gang: prefill.gang } : {}),
     }));
     setSubmitted(null);
     setErrors({});
-    setStep(1);
-    setPrefillNote(
-      prefill.job
-        ? `Dream job prefilled: ${prefill.job}`
-        : prefill.gang
-          ? `Crew prefilled: ${prefill.gang}`
-          : null,
-    );
+    if (preJob) {
+      setStep(JOB_STEP);
+      setPrefillNote(`Job application selected: ${preJob.title}${preJob.dept ? ` — ${preJob.dept.name}` : ''}`);
+    } else if (prefill.gang) {
+      setStep(1);
+      setPrefillNote(`Crew prefilled: ${prefill.gang}`);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill?.ts]);
 
   const set = <K extends keyof AppForm>(key: K, value: AppForm[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
-    setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
+    setErrors((e) => {
+      const k = key as string;
+      if (!e[k]) return e;
+      const next = { ...e };
+      delete next[k];
+      return next;
+    });
+  };
+
+  const setAnswer = (qid: string, value: string) => {
+    setForm((f) => ({ ...f, jobAnswers: { ...f.jobAnswers, [qid]: value } }));
+    setErrors((e) => {
+      const k = `q:${qid}`;
+      if (!e[k]) return e;
+      const next = { ...e };
+      delete next[k];
+      return next;
+    });
+  };
+
+  const pickJob = (id: string) => {
+    if (form.jobId === id) return;
+    setForm((f) => ({ ...f, jobId: id, jobAnswers: {} }));
+    setErrors((e) => {
+      const next: FormErrors = {};
+      for (const [k, v] of Object.entries(e)) {
+        if (!k.startsWith('q:') && k !== 'jobId') next[k] = v;
+      }
+      return next;
+    });
+    setPrefillNote(null);
   };
 
   const scrollToFormTop = () => {
@@ -221,7 +308,7 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
       toast('Fix the highlighted fields to continue.', 'error');
       return;
     }
-    goToStep(Math.min(3, step + 1));
+    goToStep(Math.min(REVIEW_STEP, step + 1));
   };
 
   const handleBack = () => {
@@ -229,7 +316,7 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
     setStep((s) => Math.max(0, s - 1));
   };
 
-  const checkStatus = (rawRef: string) => {
+  const checkStatus = async (rawRef: string) => {
     const key = rawRef.trim().toUpperCase();
     setTrackRef(key);
     if (!key) {
@@ -237,54 +324,71 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
       setTrackResult(null);
       return;
     }
-    const app = findApplication(key);
-    if (!app) {
-      setTrackError(`No application found for ${key}. Check the ID and try again.`);
-      setTrackResult(null);
-      return;
-    }
+    setTracking(true);
     setTrackError(null);
-    setTrackResult(app);
+    try {
+      const app = await findApplication(key);
+      if (!app) {
+        setTrackError(`No application found for ${key}. Check the ID and try again.`);
+        setTrackResult(null);
+      } else {
+        setTrackResult(app);
+      }
+    } catch {
+      setTrackError('Could not check the status right now. Try again in a moment.');
+      setTrackResult(null);
+    } finally {
+      setTracking(false);
+    }
   };
 
-  const handleSubmit = (e?: FormEvent) => {
+  const handleSubmit = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (step < 3) {
+    if (submitting) return;
+    if (step < REVIEW_STEP) {
       handleNext();
       return;
     }
-    const step0 = validateStep(0, form);
-    const step1 = validateStep(1, form);
-    const step2 = validateStep(2, form);
-    if (Object.keys(step0).length || Object.keys(step1).length || Object.keys(step2).length) {
-      if (Object.keys(step0).length) {
-        setErrors(step0);
-        setStep(0);
-      } else if (Object.keys(step1).length) {
-        setErrors(step1);
-        setStep(1);
-      } else {
-        setErrors(step2);
-        setStep(2);
+    for (let s = 0; s < REVIEW_STEP; s++) {
+      const stepErrors = validateStep(s, form);
+      if (Object.keys(stepErrors).length) {
+        setErrors(stepErrors);
+        setStep(s);
+        toast('Some answers still need attention before submitting.', 'error');
+        scrollToFormTop();
+        return;
       }
-      toast('Some answers still need attention before submitting.', 'error');
-      scrollToFormTop();
+    }
+    if (cloud && !user) {
+      toast('Sign in with Google to send your application.', 'info');
+      signInRef.current?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'center',
+      });
       return;
     }
 
-    const app = createApplication(form);
-    clearDraft();
-    setSubmitted(app);
-    setSavedAt(null);
-    setRestored(false);
-    setPrefillNote(null);
-    setForm(EMPTY_FORM);
-    setStep(0);
-    setErrors({});
-    setMyRefs(getMyRefs());
-    checkStatus(app.id);
-    toast(`Application ${app.id} submitted!`, 'success');
-    scrollToFormTop();
+    setSubmitting(true);
+    try {
+      const app = await submitApplication(form, user);
+      clearDraft();
+      setSubmitted(app);
+      setSavedAt(null);
+      setRestored(false);
+      setPrefillNote(null);
+      setForm(EMPTY_FORM);
+      setStep(0);
+      setErrors({});
+      if (cloud && user) setCloudRefs((prev) => [app.id, ...prev.filter((r) => r !== app.id)]);
+      else setMyRefs(getMyRefs());
+      void checkStatus(app.id);
+      toast(`Application ${app.id} submitted!`, 'success');
+      scrollToFormTop();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not submit right now. Try again.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const startAnother = () => {
@@ -301,6 +405,22 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
 
   const backstoryLen = form.backstory.trim().length;
   const whyLen = form.whyJoin.trim().length;
+  const refList = cloud ? cloudRefs : myRefs;
+
+  const signInBanner = cloud && authReady && !user && (
+    <div className="wl-banner wl-banner--signin" ref={signInRef}>
+      <span className="wl-banner__text">
+        <ShieldCheck size={17} aria-hidden="true" />
+        <span>
+          <b>Sign in with Google to apply.</b> Your application is sent to the Koombiyo City staff queue and linked
+          to your account so you can track it from any device.
+        </span>
+      </span>
+      <GoogleButton size="sm" onClick={() => void signIn()} busy={authBusy}>
+        Sign in with Google
+      </GoogleButton>
+    </div>
+  );
 
   return (
     <section id="whitelist" className="section whitelist">
@@ -313,13 +433,13 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                 YOUR STORY <span className="txt-red">STARTS HERE.</span>
               </>
             }
-            lead="Whitelisting keeps Koombiyo City serious. Fill in four short steps, tell us who your character is, and staff will review your application. Free to apply — all you need is a Minecraft account and a story."
+            lead="Whitelisting keeps Koombiyo City serious. Fill in five short steps — who you are, your character, then a job application for the career you want — and staff will review everything. Free to apply; all you need is a Java Edition account and a story."
             right={
               <div className="wl-note">
                 <PixelIcon name="book" size={34} />
                 <div>
                   <b>Reviewed by humans</b>
-                  <span>Usually within 48 hours. Effort in your backstory goes a long way.</span>
+                  <span>Usually within 48 hours. Effort in your backstory and job answers goes a long way.</span>
                 </div>
               </div>
             }
@@ -339,8 +459,14 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                     YOU’RE ON THE <span className="txt-red">LIST.</span>
                   </h3>
                   <p className="wl-success__desc">
-                    Thanks, <b>{submitted.characterName || submitted.fullName}</b>. Your application is in the queue
-                    for staff review. Save your reference ID — you’ll need it to track the status.
+                    Thanks, <b>{submitted.characterName || submitted.fullName}</b>. Your application
+                    {submitted.jobTitle ? (
+                      <>
+                        {' '}
+                        for <b>{submitted.jobTitle}</b>
+                      </>
+                    ) : null}{' '}
+                    is in the queue for staff review. Save your reference ID — you’ll need it to track the status.
                   </p>
                   <div className="wl-success__ref">
                     <span>Your reference ID</span>
@@ -374,8 +500,9 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                     </PixelButton>
                   </div>
                   <p className="wl-success__hint">
-                    Demo note: your application is saved in this browser. Staff can open the console from the footer
-                    (“Staff Panel”) to review it.
+                    {cloud
+                      ? 'Your application is saved to the Koombiyo City staff queue. Staff review it in the staff console — most answers arrive within 48 hours.'
+                      : 'Demo note: this build is running without a cloud backend, so your application is stored in this browser only. The Staff Panel can review it here.'}
                   </p>
                 </div>
               ) : (
@@ -387,7 +514,9 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                     </div>
                   )}
 
-                  <ol className="wl-steps" aria-label="Application steps">
+                  {signInBanner}
+
+                  <ol className="wl-steps wl-steps--five" aria-label="Application steps">
                     {STEPS.map((s, i) => {
                       const state = i === step ? 'is-active' : i < step ? 'is-done' : '';
                       return (
@@ -488,7 +617,7 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                             label="Minecraft username (IGN)"
                             htmlFor="wl-ign"
                             error={errors.minecraft}
-                            hint="3–16 characters: letters, numbers, underscores."
+                            hint="Java Edition 1.20.1 • 3–16 characters: letters, numbers, underscores."
                           >
                             <input
                               id="wl-ign"
@@ -503,21 +632,6 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                               onChange={(e) => set('minecraft', e.target.value)}
                               aria-invalid={!!errors.minecraft}
                             />
-                          </Field>
-                          <Field label="Minecraft edition" error={undefined}>
-                            <div className="seg" role="group" aria-label="Minecraft edition">
-                              {(['Java', 'Bedrock'] as const).map((ed) => (
-                                <button
-                                  key={ed}
-                                  type="button"
-                                  className={`seg__btn ${form.edition === ed ? 'is-active' : ''}`}
-                                  aria-pressed={form.edition === ed}
-                                  onClick={() => set('edition', ed)}
-                                >
-                                  {ed}
-                                </button>
-                              ))}
-                            </div>
                           </Field>
                         </div>
                       </>
@@ -535,35 +649,9 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                           <span>02</span> Your Character
                         </h3>
                         <p className="wl-form-sub">
-                          Every citizen has a story. Pick your archetype, name your character and give us the
-                          backstory staff will remember.
+                          Every citizen has a story. Name your character, tell us who they run with and give us the
+                          backstory staff will remember. Your job application comes next.
                         </p>
-
-                        <div className="field">
-                          <span className="field__label" id="wl-arch-label">
-                            Starting archetype<span className="field__req" aria-hidden="true">*</span>
-                          </span>
-                          <div className="arch-grid" role="group" aria-labelledby="wl-arch-label">
-                            {ARCHETYPES.map((a) => (
-                              <button
-                                key={a.id}
-                                type="button"
-                                className={`arch-card ${form.archetype === a.id ? 'is-active' : ''}`}
-                                aria-pressed={form.archetype === a.id}
-                                onClick={() => set('archetype', a.id)}
-                              >
-                                <span className="arch-card__icon">{ARCHETYPE_ICONS[a.id]}</span>
-                                <span className="arch-card__label">{a.label}</span>
-                                <span className="arch-card__desc">{a.desc}</span>
-                              </button>
-                            ))}
-                          </div>
-                          {errors.archetype && (
-                            <p className="field__error" role="alert">
-                              {errors.archetype}
-                            </p>
-                          )}
-                        </div>
 
                         <div className="field-grid">
                           <Field label="Character name" htmlFor="wl-char" error={errors.characterName}>
@@ -598,26 +686,6 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                               ))}
                             </select>
                           </Field>
-                          <Field label="Dream job" htmlFor="wl-job" error={errors.dreamJob}>
-                            <select
-                              id="wl-job"
-                              className={`input select ${form.dreamJob ? '' : 'is-placeholder'}`}
-                              value={form.dreamJob}
-                              onChange={(e) => {
-                                set('dreamJob', e.target.value);
-                                setPrefillNote(null);
-                              }}
-                              aria-invalid={!!errors.dreamJob}
-                            >
-                              <option value="">Pick a hustle</option>
-                              <option value="Not sure yet">Not sure yet — show me around first</option>
-                              {JOBS.map((j) => (
-                                <option key={j.id} value={j.title}>
-                                  {j.title} — {j.category}
-                                </option>
-                              ))}
-                            </select>
-                          </Field>
                           <div className="field field--note">
                             <span className="field__label">How’s life in Colombo?</span>
                             <p className="field__hint">
@@ -647,10 +715,182 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                       </>
                     )}
 
-                    {step === 2 && (
+                    {step === JOB_STEP && (
+                      <>
+                        {prefillNote && job && (
+                          <div className="wl-banner wl-banner--prefill">
+                            <Sparkles size={15} aria-hidden="true" />
+                            {prefillNote} — you can change it below any time.
+                          </div>
+                        )}
+                        <h3 className="wl-form-title">
+                          <span>03</span> Apply to a Job
+                        </h3>
+                        <p className="wl-form-sub">
+                          Pick the career you are applying for. Official departments show their headquarters, rank
+                          ladder and gear — and ask their own application questions. Every job has its own questions,
+                          so read them carefully before you answer.
+                        </p>
+
+                        {JOB_GROUPS.map((group) => (
+                          <div
+                            key={group.category}
+                            className={`jobpick jobpick--${CAT_CLASS[group.category]}`}
+                            role="group"
+                            aria-label={group.label}
+                          >
+                            <div className="jobpick__head">
+                              <span className={`job-cat job-cat--${CAT_CLASS[group.category]}`}>{group.label}</span>
+                              <span className="jobpick__count">
+                                {JOBS.filter((j) => j.category === group.category).length} careers
+                              </span>
+                            </div>
+                            <div className="jobpick__grid">
+                              {JOBS.filter((j) => j.category === group.category).map((j) => {
+                                const active = form.jobId === j.id;
+                                return (
+                                  <button
+                                    key={j.id}
+                                    type="button"
+                                    className={`jobpick__btn jobpick__btn--${CAT_CLASS[j.category]} ${active ? 'is-active' : ''}`}
+                                    aria-pressed={active}
+                                    onClick={() => pickJob(j.id)}
+                                  >
+                                    <span className="jobpick__icon">
+                                      <JobIcon name={j.icon} size={18} />
+                                    </span>
+                                    <span className="jobpick__name">{j.title}</span>
+                                    {j.dept && (
+                                      <span className="jobpick__official" title="Official department">
+                                        <ShieldCheck size={13} aria-hidden="true" />
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                        {errors.jobId && (
+                          <p className="field__error jobpick__error" role="alert">
+                            {errors.jobId}
+                          </p>
+                        )}
+
+                        {job ? (
+                          <div className={`jobapply jobapply--${CAT_CLASS[job.category]}`}>
+                            <div className="jobapply__head">
+                              <span className="jobapply__icon">
+                                <JobIcon name={job.icon} size={28} />
+                              </span>
+                              <div>
+                                <p className="pixel-tag">{job.dept ? 'OFFICIAL JOB APPLICATION' : 'JOB APPLICATION'}</p>
+                                <h4 className="jobapply__title">{job.title}</h4>
+                                <div className="jobapply__chips">
+                                  <span className={`job-cat job-cat--${CAT_CLASS[job.category]}`}>{job.category}</span>
+                                  <span className={`job-chip ${job.dept ? 'job-chip--dept' : ''}`}>{job.level}</span>
+                                  <span className="job-chip">{job.pay.split(' / ')[0]}</span>
+                                </div>
+                              </div>
+                            </div>
+                            <p className="jobapply__tagline">“{job.tagline}”</p>
+
+                            {job.dept && (
+                              <div className="jobapply__dept">
+                                <div className="jobapply__dept-top">
+                                  <b>
+                                    <ShieldCheck size={16} aria-hidden="true" /> {job.dept.name}
+                                  </b>
+                                  <span>
+                                    <MapPin size={13} aria-hidden="true" /> HQ — {job.dept.hq}
+                                  </span>
+                                </div>
+                                <p className="jobapply__dept-about">{job.dept.about}</p>
+                                <div className="jobapply__dept-cols">
+                                  <div>
+                                    <h5>Rank ladder</h5>
+                                    <ol className="jobapply__ranks">
+                                      {job.dept.ranks.map((r, i) => (
+                                        <li key={r}>
+                                          <span>{String(i + 1).padStart(2, '0')}</span>
+                                          {r}
+                                        </li>
+                                      ))}
+                                    </ol>
+                                  </div>
+                                  <div>
+                                    <h5>What the department expects</h5>
+                                    <ul className="jobapply__list">
+                                      {job.dept.requirements.map((r) => (
+                                        <li key={r}>
+                                          <PixelIcon name="emerald" size={12} />
+                                          {r}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                    <h5>Gear issued</h5>
+                                    <ul className="jobapply__gear">
+                                      {job.dept.gear.map((g) => (
+                                        <li key={g}>{g}</li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="jobapply__qs">
+                              <h5 className="jobapply__qs-title">
+                                {job.dept ? `${job.dept.name} — application questions` : `${job.title} — application questions`}
+                              </h5>
+                              {questions.map((q, qi) => {
+                                const val = form.jobAnswers[q.id] ?? '';
+                                const len = val.trim().length;
+                                const err = errors[`q:${q.id}`];
+                                return (
+                                  <div key={q.id} className={`field jobapply__q ${err ? 'has-error' : ''}`}>
+                                    <label className="field__label" htmlFor={`wl-q-${q.id}`}>
+                                      <span className="jobapply__qnum">Q{qi + 1}</span> {q.q}
+                                      <span className="field__req" aria-hidden="true">*</span>
+                                    </label>
+                                    <textarea
+                                      id={`wl-q-${q.id}`}
+                                      className="input textarea"
+                                      rows={q.rows ?? 4}
+                                      maxLength={q.max}
+                                      placeholder={q.hint}
+                                      value={val}
+                                      onChange={(e) => setAnswer(q.id, e.target.value)}
+                                      aria-invalid={!!err}
+                                    />
+                                    {err ? (
+                                      <p className="field__error" role="alert">
+                                        {err}
+                                      </p>
+                                    ) : (
+                                      <p className="field__hint">{q.hint}</p>
+                                    )}
+                                    <p className={`field__count ${len >= q.min ? 'is-ok' : ''}`}>
+                                      {len}/{q.max} characters • {q.min} minimum
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="jobapply jobapply--empty">
+                            <ShieldCheck size={26} aria-hidden="true" />
+                            <p>Pick a job above to open its application questions.</p>
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {step === 3 && (
                       <>
                         <h3 className="wl-form-title">
-                          <span>03</span> Playstyle
+                          <span>04</span> Playstyle
                         </h3>
                         <p className="wl-form-sub">
                           Help us place you with the right people — and make sure everyone is here for the same
@@ -774,10 +1014,10 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                       </>
                     )}
 
-                    {step === 3 && (
+                    {step === REVIEW_STEP && (
                       <>
                         <h3 className="wl-form-title">
-                          <span>04</span> Review &amp; Send
+                          <span>05</span> Review &amp; Send
                         </h3>
                         <p className="wl-form-sub">
                           One last look before the city hears your name. Use Edit to change any section.
@@ -811,7 +1051,7 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                               <div>
                                 <dt>Minecraft</dt>
                                 <dd>
-                                  {form.minecraft} <span className="review-tag">{form.edition}</span>
+                                  {form.minecraft} <span className="review-tag">Java 1.20.1</span>
                                 </dd>
                               </div>
                             </dl>
@@ -826,20 +1066,12 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                             </div>
                             <dl>
                               <div>
-                                <dt>Archetype</dt>
-                                <dd>{form.archetype}</dd>
-                              </div>
-                              <div>
                                 <dt>Character name</dt>
                                 <dd>{form.characterName}</dd>
                               </div>
                               <div>
                                 <dt>Crew</dt>
                                 <dd>{form.gang}</dd>
-                              </div>
-                              <div>
-                                <dt>Dream job</dt>
-                                <dd>{form.dreamJob}</dd>
                               </div>
                             </dl>
                             <div className="review-story">
@@ -848,10 +1080,44 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                             </div>
                           </div>
 
-                          <div className="review-block">
+                          <div className="review-block review-block--wide">
+                            <div className="review-block__head">
+                              <h4>Job Application</h4>
+                              <button type="button" className="review-edit" onClick={() => goToStep(JOB_STEP)}>
+                                <Edit3 size={13} aria-hidden="true" /> Edit
+                              </button>
+                            </div>
+                            <dl>
+                              <div>
+                                <dt>Job</dt>
+                                <dd>{job?.title ?? '—'}</dd>
+                              </div>
+                              <div>
+                                <dt>Category</dt>
+                                <dd>{job?.category ?? '—'}</dd>
+                              </div>
+                              {job?.dept && (
+                                <div>
+                                  <dt>Department</dt>
+                                  <dd>
+                                    {job.dept.name} <span className="review-tag">Official</span>
+                                  </dd>
+                                </div>
+                              )}
+                            </dl>
+                            {job &&
+                              questions.map((q) => (
+                                <div className="review-story" key={q.id}>
+                                  <span>{q.q}</span>
+                                  <p>{form.jobAnswers[q.id] ?? '—'}</p>
+                                </div>
+                              ))}
+                          </div>
+
+                          <div className="review-block review-block--wide">
                             <div className="review-block__head">
                               <h4>Playstyle</h4>
-                              <button type="button" className="review-edit" onClick={() => goToStep(2)}>
+                              <button type="button" className="review-edit" onClick={() => goToStep(3)}>
                                 <Edit3 size={13} aria-hidden="true" /> Edit
                               </button>
                             </div>
@@ -879,8 +1145,11 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                         <div className="review-note">
                           <Sparkles size={15} aria-hidden="true" />
                           <span>
-                            By submitting, you agree to staff reviewing these details. In this demo build your
-                            application is stored locally in this browser and can be reviewed in the Staff Panel.
+                            {cloud
+                              ? `By submitting, your application goes straight to the Koombiyo City staff queue${
+                                  user ? ` from ${user.email}` : ''
+                                }. Staff review it in the staff console — most answers arrive within 48 hours.`
+                              : 'By submitting, you agree to staff reviewing these details. This build is running in local demo mode, so your application is stored in this browser only and can be reviewed in the Staff Panel.'}
                           </span>
                         </div>
                       </>
@@ -903,7 +1172,7 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                       <span className="wl-foot__step">
                         STEP {step + 1} / {STEPS.length}
                       </span>
-                      {step < 3 ? (
+                      {step < REVIEW_STEP ? (
                         <PixelButton key="wl-next" onClick={handleNext}>
                           Continue
                         </PixelButton>
@@ -915,9 +1184,18 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                           icon={false}
                           type="button"
                           className="wl-submit"
-                          onClick={() => handleSubmit()}
+                          onClick={() => void handleSubmit()}
+                          disabled={submitting}
                         >
-                          <Send size={16} aria-hidden="true" /> &nbsp;Submit Application
+                          {submitting ? (
+                            <>
+                              <Loader2 size={16} className="spin" aria-hidden="true" /> &nbsp;Sending…
+                            </>
+                          ) : (
+                            <>
+                              <Send size={16} aria-hidden="true" /> &nbsp;Submit Application
+                            </>
+                          )}
                         </PixelButton>
                       )}
                     </div>
@@ -961,14 +1239,14 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
-                        checkStatus(trackRef);
+                        void checkStatus(trackRef);
                       }
                     }}
                     maxLength={12}
                     spellCheck={false}
                   />
-                  <PixelButton variant="red" size="sm" icon={false} onClick={() => checkStatus(trackRef)}>
-                    Check
+                  <PixelButton variant="red" size="sm" icon={false} disabled={tracking} onClick={() => void checkStatus(trackRef)}>
+                    {tracking ? 'Checking…' : 'Check'}
                   </PixelButton>
                 </div>
 
@@ -987,7 +1265,7 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                       </span>
                     </div>
                     <p className="track-card__who">
-                      {trackResult.characterName} — {trackResult.archetype}
+                      {trackResult.characterName} — {trackResult.jobTitle || getJob(trackResult.jobId)?.title || 'Citizen'}
                     </p>
                     <p className="track-card__meta">
                       Submitted {formatDate(trackResult.createdAt)} • {trackResult.gang}
@@ -996,16 +1274,16 @@ export function Whitelist({ prefill }: { prefill: Prefill | null }) {
                   </div>
                 )}
 
-                {myRefs.length > 0 && (
+                {refList.length > 0 && (
                   <div className="wl-tracker__refs">
-                    <span>Your applications on this device</span>
+                    <span>{cloud ? 'Your applications on this account' : 'Your applications on this device'}</span>
                     <div>
-                      {myRefs.map((r) => (
+                      {refList.map((r) => (
                         <button
                           key={r}
                           type="button"
                           className={`ref-chip ${trackResult?.id === r ? 'is-active' : ''}`}
-                          onClick={() => checkStatus(r)}
+                          onClick={() => void checkStatus(r)}
                         >
                           {r}
                         </button>

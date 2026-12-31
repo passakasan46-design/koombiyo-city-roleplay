@@ -1,35 +1,11 @@
-import { useState, type ComponentType } from 'react';
-import {
-  BadgeDollarSign,
-  Bus,
-  Car,
-  Crosshair,
-  Fish,
-  HeartPulse,
-  KeyRound,
-  Package,
-  Shield,
-  Wrench,
-  type LucideProps,
-} from 'lucide-react';
-import { JOBS, type Job, type JobCategory } from '../data/content';
+import { useState } from 'react';
+import { MapPin, ShieldCheck } from 'lucide-react';
+import { JOBS, JOB_COUNTS, type Job, type JobCategory } from '../data/content';
+import { JOB_ICONS } from '../components/JobIcon';
 import { PixelButton } from '../components/PixelButton';
 import { PixelIcon } from '../components/PixelIcon';
 import { Reveal } from '../components/Reveal';
 import { SectionHead } from '../components/SectionHead';
-
-const JOB_ICONS: Record<Job['icon'], ComponentType<LucideProps>> = {
-  Car,
-  Bus,
-  Package,
-  Wrench,
-  Fish,
-  HeartPulse,
-  Shield,
-  Crosshair,
-  KeyRound,
-  BadgeDollarSign,
-};
 
 const CATEGORIES: ('All' | JobCategory)[] = ['All', 'Legal', 'Emergency', 'Illegal'];
 
@@ -39,7 +15,14 @@ const CAT_CLASS: Record<JobCategory, string> = {
   Illegal: 'illegal',
 };
 
-export function Jobs({ onApplyJob }: { onApplyJob: (jobTitle: string) => void }) {
+const CAT_LABEL: Record<'All' | JobCategory, string> = {
+  All: 'All Jobs',
+  Legal: 'Legal Jobs',
+  Emergency: 'Emergency Jobs',
+  Illegal: 'Illegal Jobs',
+};
+
+export function Jobs({ onApplyJob }: { onApplyJob: (jobId: string) => void }) {
   const [category, setCategory] = useState<'All' | JobCategory>('All');
   const [selectedId, setSelectedId] = useState(JOBS[0].id);
 
@@ -65,7 +48,7 @@ export function Jobs({ onApplyJob }: { onApplyJob: (jobTitle: string) => void })
                 PICK YOUR <span className="txt-red">HUSTLE.</span>
               </>
             }
-            lead="Honest work, emergency service or outright crime — every path pays, every path has risk. Choose what kind of Colombo citizen you want to be, then bring it to the whitelist."
+            lead="Honest work, emergency service or outright crime — 26 careers across three worlds. Every legal and emergency role is an official job with its own department and application. Pick yours, then apply through the whitelist."
             right={
               <div className="jobs-legend">
                 <span className="job-cat job-cat--legal">Legal</span>
@@ -83,14 +66,12 @@ export function Jobs({ onApplyJob }: { onApplyJob: (jobTitle: string) => void })
                 <button
                   key={cat}
                   type="button"
-                  className={`jobs-filter ${category === cat ? 'is-active' : ''}`}
+                  className={`jobs-filter jobs-filter--${CAT_CLASS[cat as JobCategory] ?? 'all'} ${category === cat ? 'is-active' : ''}`}
                   aria-pressed={category === cat}
                   onClick={() => pickCategory(cat)}
                 >
-                  {cat}
-                  <span className="jobs-filter__count">
-                    {cat === 'All' ? JOBS.length : JOBS.filter((j) => j.category === cat).length}
-                  </span>
+                  {CAT_LABEL[cat]}
+                  <span className="jobs-filter__count">{JOB_COUNTS[cat]}</span>
                 </button>
               ))}
             </div>
@@ -118,6 +99,11 @@ export function Jobs({ onApplyJob }: { onApplyJob: (jobTitle: string) => void })
                         <span className="job-row__pay">{j.pay.split(' / ')[0]}</span>
                       </span>
                     </span>
+                    {j.dept && (
+                      <span className="job-row__official" title="Official department — applies through the job application">
+                        <ShieldCheck size={13} aria-hidden="true" />
+                      </span>
+                    )}
                     <span className="job-row__arrow" aria-hidden="true">
                       →
                     </span>
@@ -125,6 +111,10 @@ export function Jobs({ onApplyJob }: { onApplyJob: (jobTitle: string) => void })
                 );
               })}
             </div>
+
+            <p className="jobs-side__hint">
+              <ShieldCheck size={14} aria-hidden="true" /> Official departments hire through a full job application.
+            </p>
           </Reveal>
 
           <Reveal delay={120}>
@@ -140,7 +130,7 @@ export function Jobs({ onApplyJob }: { onApplyJob: (jobTitle: string) => void })
                   <h3 className="job-detail__title">{job.title}</h3>
                   <div className="job-detail__chips">
                     <span className={`job-cat job-cat--${CAT_CLASS[job.category]}`}>{job.category}</span>
-                    <span className="job-chip">{job.level}</span>
+                    <span className={`job-chip ${job.dept ? 'job-chip--dept' : ''}`}>{job.level}</span>
                     <span className="job-chip">Risk {job.risk}/5</span>
                   </div>
                 </div>
@@ -181,9 +171,61 @@ export function Jobs({ onApplyJob }: { onApplyJob: (jobTitle: string) => void })
                 </div>
               </div>
 
+              {job.dept && (
+                <div className="job-dept">
+                  <div className="job-dept__head">
+                    <span className="job-dept__badge">
+                      <ShieldCheck size={15} aria-hidden="true" /> Official Department
+                    </span>
+                    <h4 className="job-dept__name">{job.dept.name}</h4>
+                    <p className="job-dept__hq">
+                      <MapPin size={14} aria-hidden="true" /> HQ — {job.dept.hq}
+                    </p>
+                  </div>
+                  <p className="job-dept__about">{job.dept.about}</p>
+                  <div className="job-dept__cols">
+                    <div className="job-dept__block">
+                      <h5>Rank ladder</h5>
+                      <ol className="job-dept__ranks">
+                        {job.dept.ranks.map((r, i) => (
+                          <li key={r}>
+                            <span>{String(i + 1).padStart(2, '0')}</span>
+                            <b>{r}</b>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                    <div className="job-dept__block">
+                      <h5>Requirements</h5>
+                      <ul className="job-dept__req">
+                        {job.dept.requirements.map((r) => (
+                          <li key={r}>
+                            <PixelIcon name="emerald" size={13} />
+                            {r}
+                          </li>
+                        ))}
+                      </ul>
+                      <h5>Issued gear</h5>
+                      <ul className="job-dept__gear">
+                        {job.dept.gear.map((g) => (
+                          <li key={g}>{g}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <p className="job-dept__note">
+                    <ShieldCheck size={13} aria-hidden="true" /> Hires through the whitelist — you’ll answer{' '}
+                    {job.questions?.length ?? 1} department question{(job.questions?.length ?? 1) === 1 ? '' : 's'} in step 3
+                    of the application.
+                  </p>
+                </div>
+              )}
+
               <div className="job-detail__foot">
-                <PixelButton onClick={() => onApplyJob(job.title)}>Apply with this job</PixelButton>
-                <span className="job-detail__hint">Prefills your whitelist application</span>
+                <PixelButton onClick={() => onApplyJob(job.id)}>Apply for this job</PixelButton>
+                <span className="job-detail__hint">
+                  Opens the job application in the whitelist{job.dept ? ` — ${job.dept.name}` : ''}
+                </span>
               </div>
             </article>
           </Reveal>

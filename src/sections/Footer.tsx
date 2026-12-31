@@ -114,6 +114,9 @@ export function Footer() {
                 </a>
               </li>
               <li>
+                <a href="#store">City Store</a>
+              </li>
+              <li>
                 <a href="#whitelist">Whitelist Application</a>
               </li>
               <li>

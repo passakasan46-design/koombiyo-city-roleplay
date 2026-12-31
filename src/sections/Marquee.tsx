@@ -14,7 +14,7 @@ const ROW_ONE = [
 
 const ROW_TWO: { icon: PixelIconName; label: string }[] = [
   { icon: 'emerald', label: 'CUSTOM COLOMBO MAP' },
-  { icon: 'diamond', label: 'JAVA + BEDROCK' },
+  { icon: 'diamond', label: 'JAVA 1.20.1' },
   { icon: 'chest', label: 'JOBS & HEISTS' },
   { icon: 'skull', label: 'GANGS & TURF' },
   { icon: 'crown', label: 'WHITELISTED COMMUNITY' },

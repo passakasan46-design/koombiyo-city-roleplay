@@ -1,3 +1,5 @@
+import { JOBS } from './jobs';
+
 export type ClipId = 'skyline' | 'street' | 'heli' | 'hustle';
 
 export interface ClipChapter {
@@ -73,7 +75,7 @@ export interface Stat {
 
 export const STATS: Stat[] = [
   { value: 40, suffix: '+', pad: 0, label: 'Vehicles & Rides' },
-  { value: 10, suffix: '', pad: 2, label: 'Jobs & Hustles' },
+  { value: JOBS.length, suffix: '', pad: 2, label: 'Jobs & Careers' },
   { value: 5, suffix: '', pad: 2, label: 'Gangs & Crews' },
   { value: 10, suffix: '', pad: 2, label: 'Map Districts' },
 ];
@@ -134,12 +136,12 @@ export const SYSTEMS: SystemCard[] = [
   },
   {
     id: 'jobs',
-    tag: 'LEGAL & ILLEGAL',
+    tag: 'LEGAL · EMERGENCY · ILLEGAL',
     title: 'JOBS, HUSTLES & HEISTS',
-    desc: 'From the taxi meter to the black market — ten careers with real payouts and real risk.',
+    desc: 'From the taxi meter to the police academy and the black market — 26 careers with real payouts, real risk and official departments that hire through the whitelist.',
     icon: 'Briefcase',
     size: 'wide',
-    chips: ['TAXI DRIVER', 'RED BUS DRIVER', 'MECHANIC', 'POLICE OFFICER', 'GUN RUNNER', 'HOUSE BURGLAR', 'STREET HUSTLER'],
+    chips: ['TAXI DRIVER', 'KOTTU CHEF', 'PARAMEDIC', 'POLICE OFFICER', 'FIREFIGHTER', 'CONTAINER TRUCKER', 'GUN RUNNER', 'STREET RACER'],
   },
   {
     id: 'whitelist',
@@ -148,7 +150,7 @@ export const SYSTEMS: SystemCard[] = [
     desc: 'Every citizen is reviewed by staff. No RDM, no metagaming, no cheaters — just serious roleplay, Sri Lankan style.',
     icon: 'Vault',
     size: 'wide',
-    chips: ['4-STEP APPLICATION', 'HUMAN REVIEW', 'ACTIVE STAFF', 'FAIR RULES'],
+    chips: ['5-STEP APPLICATION', 'JOB APPLICATION', 'HUMAN REVIEW', 'ACTIVE STAFF', 'FAIR RULES'],
   },
 ];
 
@@ -321,154 +323,16 @@ export const DISTRICTS: District[] = [
   },
 ];
 
-export type JobCategory = 'Legal' | 'Emergency' | 'Illegal';
-
-export interface Job {
-  id: string;
-  title: string;
-  category: JobCategory;
-  level: string;
-  pay: string;
-  risk: number; // 1..5
-  tagline: string;
-  desc: string;
-  duties: string[];
-  perk: string;
-  icon: 'Car' | 'Bus' | 'Package' | 'Wrench' | 'Fish' | 'HeartPulse' | 'Shield' | 'Crosshair' | 'KeyRound' | 'BadgeDollarSign';
-}
-
-export const JOBS: Job[] = [
-  {
-    id: 'taxi',
-    title: 'Taxi Driver',
-    category: 'Legal',
-    level: 'Starter',
-    pay: 'KC$ 2,500 – 6,000 / shift',
-    risk: 1,
-    tagline: 'Own the night shift.',
-    desc: 'Every citizen needs a ride. Run the meter, learn every shortcut from Fort to Dehiwala and become the driver the whole city calls by name.',
-    duties: ['Pick up citizens and run the meter', 'Learn the fastest route across all 10 districts', 'Dodge traffic without wrecking your fare'],
-    perk: 'Keep 100% of tips + company car discount',
-    icon: 'Car',
-  },
-  {
-    id: 'bus',
-    title: 'Red Bus Driver',
-    category: 'Legal',
-    level: 'Starter',
-    pay: 'KC$ 3,000 – 7,000 / shift',
-    risk: 1,
-    tagline: 'The 138 is always late. Be the legend who isn’t.',
-    desc: 'The red bus is a Colombo icon. Pack it with citizens, bounce through Pettah traffic and keep the southbound route rolling.',
-    duties: ['Drive the Fort – Dehiwala route', 'Load passengers and collect fares', 'Survive Pettah rush hour'],
-    perk: 'Free bus pass for your crew',
-    icon: 'Bus',
-  },
-  {
-    id: 'delivery',
-    title: 'Delivery Rider',
-    category: 'Legal',
-    level: 'Starter',
-    pay: 'KC$ 2,000 – 5,500 / shift',
-    risk: 1,
-    tagline: 'Boxes don’t deliver themselves.',
-    desc: 'From hot food to mysterious parcels, the delivery rider keeps the city moving. Speed matters — but so does getting there with the cargo intact.',
-    duties: ['Pick up parcels around Pettah and Fort', 'Beat the clock across the city', 'Handle fragile cargo with care'],
-    perk: 'Company scooter upgrade discount',
-    icon: 'Package',
-  },
-  {
-    id: 'mechanic',
-    title: 'Mechanic',
-    category: 'Legal',
-    level: 'Skilled',
-    pay: 'KC$ 4,000 – 9,000 / shift',
-    risk: 1,
-    tagline: 'Every street racer needs a guy.',
-    desc: 'Cars get wrecked. You get paid. Open a garage or work the midnight pit stops repairing and tuning the city’s fastest rides.',
-    duties: ['Repair and tune player vehicles', 'Install performance parts', 'Run midnight pit stops at street races'],
-    perk: '20% off your own upgrades',
-    icon: 'Wrench',
-  },
-  {
-    id: 'fisherman',
-    title: 'Fisherman',
-    category: 'Legal',
-    level: 'Chill',
-    pay: 'KC$ 1,500 – 5,000 / catch',
-    risk: 1,
-    tagline: 'Early mornings. Big catches. Quiet money.',
-    desc: 'Head out to the harbor at dawn, sell your catch at Pettah market and keep your eyes open for whatever the tide drags in.',
-    duties: ['Head out to the harbor at dawn', 'Sell your catch at the market', 'Report — or ignore — what you find in the nets'],
-    perk: 'Rare catch bonuses + harbor boat access',
-    icon: 'Fish',
-  },
-  {
-    id: 'ems',
-    title: 'Paramedic',
-    category: 'Emergency',
-    level: 'Whitelisted',
-    pay: 'KC$ 4,000 – 8,000 / shift',
-    risk: 2,
-    tagline: 'Lights on. Keep them breathing.',
-    desc: 'When the city goes loud, you’re the calm voice on the radio. Respond to 911 calls, stabilize patients and work alongside City PD.',
-    duties: ['Respond to 911 calls across the district', 'Stabilize and transport patients', 'Coordinate with City PD at crime scenes'],
-    perk: 'Emergency vehicle access + hospital fast lane',
-    icon: 'HeartPulse',
-  },
-  {
-    id: 'police',
-    title: 'Police Officer',
-    category: 'Emergency',
-    level: 'Interview',
-    pay: 'KC$ 5,000 – 10,000 / shift',
-    risk: 4,
-    tagline: 'The city needs badges it can trust.',
-    desc: 'Patrol the streets, investigate crews and answer the calls nobody else wants. The badge is heavy — and the city is watching.',
-    duties: ['Patrol districts and respond to heists', 'Investigate gangs and collect evidence', 'Run checkpoints and high-speed pursuits'],
-    perk: 'City Patrol Cruiser, radio and service pistol',
-    icon: 'Shield',
-  },
-  {
-    id: 'gunrunner',
-    title: 'Gun Runner',
-    category: 'Illegal',
-    level: 'High Risk',
-    pay: 'KC$ 8,000 – 20,000 / deal',
-    risk: 5,
-    tagline: 'No receipts. No refunds.',
-    desc: 'Move crates of black-market hardware between crews. One clean run pays more than a legal week — one mistake ends in handcuffs.',
-    duties: ['Move crates of black-market hardware', 'Dodge police checkpoints', 'Supply gangs without getting caught'],
-    perk: 'Access to rare weapon skins',
-    icon: 'Crosshair',
-  },
-  {
-    id: 'burglar',
-    title: 'House Burglar',
-    category: 'Illegal',
-    level: 'High Risk',
-    pay: 'KC$ 6,000 – 15,000 / score',
-    risk: 4,
-    tagline: 'In through the window. Out before the cops.',
-    desc: 'Scout luxury homes in Cinnamon Gardens and Bambalapitiya, crack the locks, beat the alarm and fence it all in Pettah.',
-    duties: ['Scout luxury villas and estates', 'Crack locks and disable alarms', 'Fence stolen goods in Pettah'],
-    perk: 'Lockpick kit + insider house tips',
-    icon: 'KeyRound',
-  },
-  {
-    id: 'hustler',
-    title: 'Street Hustler',
-    category: 'Illegal',
-    level: 'Freelance',
-    pay: 'KC$ 3,000 – 14,000 / day',
-    risk: 3,
-    tagline: 'Sell the dream. Keep the change.',
-    desc: 'Briefcases, shady deals and street cons. Know who’s buying, who’s watching and exactly when to walk away.',
-    duties: ['Run street cons and shady deals', 'Broker briefcase drops between crews', 'Know when to walk away'],
-    perk: 'Street rumour network',
-    icon: 'BadgeDollarSign',
-  },
-];
+export {
+  JOBS,
+  OFFICIAL_JOBS,
+  JOB_COUNTS,
+  type Job,
+  type JobCategory,
+  type JobDepartment,
+  type JobIconName,
+  type JobQuestion,
+} from './jobs';
 
 export interface Vehicle {
   id: string;
@@ -826,15 +690,15 @@ export const FAQS: { q: string; a: string }[] = [
   },
   {
     q: 'Do I need GTA V to play?',
-    a: 'No. Koombiyo City runs on Minecraft (Java + Bedrock). GTA V is only our inspiration for the roleplay systems, missions and city vibe — you never need the game to join.',
+    a: 'No. Koombiyo City runs on Minecraft: Java Edition. GTA V is only our inspiration for the roleplay systems, missions and city vibe — you never need the game to join.',
   },
   {
     q: 'Is it free to join?',
     a: 'Yes. Joining and whitelisting are completely free. You only need a legitimate Minecraft account and to pass the whitelist review.',
   },
   {
-    q: 'Java or Bedrock? And what version?',
-    a: 'Both. Use the server address for Java Edition or the Bedrock port for mobile and console. We support the latest 1.21.x release — update to the version shown on the server card before connecting.',
+    q: 'What version do I need?',
+    a: 'The server runs on Java Edition 1.20.1 only. Set your launcher profile to 1.20.1, add the server address and connect — Bedrock (mobile / console) is not supported.',
   },
   {
     q: 'Do I need to live in Sri Lanka or speak Sinhala?',
@@ -842,7 +706,7 @@ export const FAQS: { q: string; a: string }[] = [
   },
   {
     q: 'How does the whitelist work?',
-    a: 'Fill in the four-step application on this site. Your answers are saved with a reference ID so you can track the status. Staff review every application for character effort, rule agreement and seriousness. Accepted players get the green light to connect.',
+    a: 'Fill in the five-step application on this site: identity, character, the job you are applying for, playstyle and review. Official departments (police, EMS, fire, transit and more) ask their own questions — answer them for the department you want to join. Your application gets a reference ID so you can track the status. Staff review every application for effort, rule agreement and seriousness. Accepted players get the green light to connect.',
   },
   {
     q: 'Can I join with friends or start my own gang?',
@@ -864,13 +728,6 @@ export const WHITELIST_RULES: string[] = [
   'Value your life — every scene has consequences.',
   'No cheats or exploits. Ever.',
   'Respect every citizen, staff included.',
-];
-
-export const ARCHETYPES: { id: string; label: string; desc: string }[] = [
-  { id: 'Civilian', label: 'Civilian', desc: 'Taxi driver, shopkeeper, fisherman — a normal life in an abnormal city.' },
-  { id: 'Hustler', label: 'Hustler', desc: 'Deals, drops and dirty money. You make your own luck.' },
-  { id: 'Gang Member', label: 'Gang Member', desc: 'Ride with a crew, hold turf and live by the code.' },
-  { id: 'Law Enforcement', label: 'Law Enforcement', desc: 'City PD or paramedic. Keep the streets alive and honest.' },
 ];
 
 export const EXPERIENCE_LEVELS: { id: string; label: string; desc: string }[] = [

@@ -37,7 +37,7 @@ export function FinalCta() {
               <PixelIcon name="emerald" size={18} /> Custom Colombo Map
             </li>
             <li>
-              <PixelIcon name="diamond" size={18} /> Java + Bedrock
+              <PixelIcon name="diamond" size={18} /> Java 1.20.1
             </li>
             <li>
               <PixelIcon name="chest" size={18} /> Jobs &amp; Heists

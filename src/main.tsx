@@ -11,6 +11,7 @@ import '@fontsource-variable/inter/index.css';
 import '@fontsource/press-start-2p/400.css';
 import './styles/base.css';
 import './styles/sections.css';
+import './styles/store.css';
 import './styles/admin.css';
 import App from './App';
 

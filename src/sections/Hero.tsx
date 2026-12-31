@@ -9,7 +9,7 @@ import { formatColomboClock, useColomboClock } from '../lib/hooks';
 
 const HERO_CHIPS = [
   { icon: 'emerald', label: 'Custom Colombo Map' },
-  { icon: 'diamond', label: 'Java + Bedrock' },
+  { icon: 'diamond', label: 'Java 1.20.1' },
   { icon: 'chest', label: 'Jobs & Heists' },
   { icon: 'skull', label: 'Gangs & Turf' },
 ] as const;
