@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() in ['passakasan46@gmail.com'];
+    }
+
+    function appKeys() {
+      return ['id', 'createdAt', 'updatedAt', 'status', 'adminNote', 'uid', 'email',
+              'fullName', 'age', 'country', 'discord', 'minecraft', 'characterName', 'gang',
+              'jobId', 'jobAnswers', 'backstory', 'experience', 'hoursPerWeek', 'hasMic',
+              'whyJoin', 'rulesAgreed', 'originalAgreed', 'jobTitle', 'jobCategory'];
+    }
+
+    function orderKeys() {
+      return ['id', 'createdAt', 'updatedAt', 'status', 'adminNote', 'uid', 'email',
+              'itemId', 'itemName', 'itemCategory', 'price', 'minecraft', 'discord', 'note'];
+    }
+
+    match /applications/{appId} {
+      // Anyone who knows the random KC-XXXXXX reference can check its status.
+      allow get: if true;
+      // Staff read everything; players can list only their own applications.
+      allow list: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      // Players can create one pending application per document, tied to their own account.
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(appKeys())
+        && request.resource.data.id == appId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'pending'
+        && request.resource.data.adminNote == ''
+        && request.resource.data.createdAt is number
+        && request.resource.data.updatedAt == request.resource.data.createdAt
+        && request.resource.data.jobAnswers is map
+        && request.resource.data.jobAnswers.size() <= 20
+        && request.resource.data.fullName is string && request.resource.data.fullName.size() <= 120
+        && request.resource.data.age is string && request.resource.data.age.size() <= 10
+        && request.resource.data.discord is string && request.resource.data.discord.size() <= 120
+        && request.resource.data.minecraft is string && request.resource.data.minecraft.size() <= 120
+        && request.resource.data.characterName is string && request.resource.data.characterName.size() <= 120
+        && request.resource.data.backstory is string && request.resource.data.backstory.size() <= 4000
+        && request.resource.data.whyJoin is string && request.resource.data.whyJoin.size() <= 2000;
+      allow update, delete: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      // Anyone who knows the random ORD-XXXXXX reference can check its status.
+      allow get: if true;
+      // Staff read everything; players can list only their own orders.
+      allow list: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      // Players can place one pending order per document, tied to their own account.
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(orderKeys())
+        && request.resource.data.id == orderId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'pending'
+        && request.resource.data.adminNote == ''
+        && request.resource.data.price is number
+        && request.resource.data.createdAt is number
+        && request.resource.data.updatedAt == request.resource.data.createdAt
+        && request.resource.data.itemId is string && request.resource.data.itemId.size() <= 80
+        && request.resource.data.itemName is string && request.resource.data.itemName.size() <= 160
+        && request.resource.data.minecraft is string && request.resource.data.minecraft.size() <= 120
+        && request.resource.data.discord is string && request.resource.data.discord.size() <= 120
+        && request.resource.data.note is string && request.resource.data.note.size() <= 1000;
+      allow update, delete: if isAdmin();
+    }
+  }
+}

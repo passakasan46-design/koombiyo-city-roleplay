@@ -28,12 +28,12 @@ export const ADMIN = {
 // Firebase web app config (Project settings → Your apps → Web app → SDK setup).
 // Leave empty to run the site in local demo mode (data stays in this browser only).
 export const FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyCojvOSKQrPiP62fy_fQlzo3OBQnxIdlR8',
+  authDomain: 'koombiyo-city-rp.firebaseapp.com',
+  projectId: 'koombiyo-city-rp',
+  storageBucket: 'koombiyo-city-rp.firebasestorage.app',
+  messagingSenderId: '13132010973',
+  appId: '1:13132010973:web:c4451bfb32e41792005234',
 };
 
 // Optional: Discord webhook URL — new whitelist applications are also posted there.
